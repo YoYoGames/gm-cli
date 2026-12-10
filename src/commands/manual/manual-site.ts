@@ -18,7 +18,7 @@ import { Cache } from "~/cache";
 import type { Context } from "~/context";
 import type { ManualLanguage } from "./command";
 import type { ManualChannel } from "./channel";
-import { htmlToMarkdown } from "./html-to-markdown";
+import { htmlToMarkdown, stripControlCharacters } from "./html-to-markdown";
 
 /**
  * Searches the GameMaker manual website using its own article index
@@ -218,7 +218,9 @@ export async function searchManualSite(
   const article = await fetchArticleMarkdown(ctx, url);
   return {
     // The index summary can be a short placeholder, so it is only a fallback
-    content: article ?? `# ${entry.title}\n\n${entry.summary}\n`,
+    content:
+      article ??
+      stripControlCharacters(`# ${entry.title}\n\n${entry.summary}\n`),
     url,
   };
 }

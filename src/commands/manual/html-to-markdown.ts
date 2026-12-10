@@ -365,12 +365,18 @@ const CONTROL_CHARACTERS =
   // eslint-disable-next-line no-control-regex
   /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
 
+/**
+ * Removes control characters other than tab, newline and carriage return, so
+ * text from the website can't send escape sequences to the terminal.
+ */
+export function stripControlCharacters(text: string): string {
+  return text.replace(CONTROL_CHARACTERS, "");
+}
+
 /** Converts a manual article's HTML to Markdown. Returns "" if there is no content. */
 export function htmlToMarkdown(html: string, options: ConvertOptions): string {
   const root = parseHtml(html);
-  return new Converter(options)
-    .blocks(root.children)
-    .join("\n\n")
-    .replace(CONTROL_CHARACTERS, "")
-    .trim();
+  return stripControlCharacters(
+    new Converter(options).blocks(root.children).join("\n\n"),
+  ).trim();
 }

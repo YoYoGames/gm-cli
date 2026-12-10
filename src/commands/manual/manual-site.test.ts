@@ -195,6 +195,27 @@ describe("searchManualSite", () => {
     );
   });
 
+  it("removes control characters from the index summary fallback", async () => {
+    const dirty = [
+      {
+        title: "evil\u001b[2Jtitle",
+        summary: "line one\u001b]0;pwned\u0007\n\tline two",
+        relUrl: "a/evil.htm",
+      },
+    ];
+    const fetch = vi
+      .fn()
+      .mockImplementation(async (url: string) =>
+        url.endsWith("search_topics.js")
+          ? new Response(wrap({ metadata: { 0: dirty[0] } }))
+          : new Response("nope", { status: 404 }),
+      );
+    const result = await searchManualSite(makeCtx(fetch), "evil", "en", "lts");
+    expect(result?.content).toBe(
+      "# evil[2Jtitle\n\nline one]0;pwned\n\tline two\n",
+    );
+  });
+
   it("falls back to the index summary when the article has no content", async () => {
     const fetch = makeFetch(() => new Response("<html><body></body></html>"));
     const result = await searchManualSite(
