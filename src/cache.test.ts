@@ -22,6 +22,7 @@ import { version } from "../package.json";
 import { Cache } from "./cache";
 import { KnownError } from "./error";
 import type { ParsedEnv } from "./parse-env";
+import { fakeContext } from "./test-utils";
 
 const emptyEnv: ParsedEnv = {
   GAMEMAKER_CLI_CACHE_DIR: undefined,
@@ -52,7 +53,7 @@ function makeCtx(
     home?: string;
   } = {},
 ) {
-  return {
+  return fakeContext({
     path: nodePath,
     fs,
     env: { ...emptyEnv, ...overrides.env },
@@ -62,7 +63,7 @@ function makeCtx(
       tmpdir: () => nodePath.join(tmp, "tmpdir"),
     },
     process: { cwd: () => overrides.cwd ?? tmp },
-  } as never;
+  });
 }
 
 async function readMeta(dir: string) {

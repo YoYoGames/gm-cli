@@ -16,7 +16,6 @@
 
 import nodePath from "node:path";
 import { describe, expect, it } from "vitest";
-import type { Context } from "./context";
 import { KnownError } from "./error";
 import {
   findProjectFile,
@@ -24,8 +23,9 @@ import {
   parseProjectPath,
   type ProjectPath,
 } from "./project";
+import { fakeContext } from "./test-utils";
 
-const pathCtx = { path: nodePath } as unknown as Context;
+const pathCtx = fakeContext({ path: nodePath });
 
 describe("parseProjectPath", () => {
   it("resolves a .yyp path to an absolute path", () => {
@@ -42,10 +42,10 @@ describe("parseProjectPath", () => {
 
 describe("findProjectFile", () => {
   const ctxWith = (files: string[]) =>
-    ({
+    fakeContext({
       path: nodePath,
       fs: { readdir: () => Promise.resolve(files) },
-    }) as never;
+    });
 
   it("returns the absolute path of the .yyp in the directory", async () => {
     const result = await findProjectFile(

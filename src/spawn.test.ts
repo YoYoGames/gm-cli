@@ -17,20 +17,22 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
 import { KnownError } from "./error";
+import type { Log } from "./log";
 import { spawnProcess } from "./spawn";
+import { fakeContext } from "./test-utils";
 
 function fakeChild() {
   const child = Object.assign(new EventEmitter(), {
     stdout: new EventEmitter(),
     stderr: new EventEmitter(),
   });
-  const ctx = {
+  const ctx = fakeContext({
     process: Object.assign(new EventEmitter(), {
-      platform: "linux",
+      platform: "linux" as const,
       env: {},
     }),
     child_process: { spawn: () => child },
-  };
+  });
   return { child, ctx };
 }
 
@@ -40,8 +42,12 @@ function run(
 ) {
   const { child, ctx } = fakeChild();
   const messages: string[] = [];
-  const log = { message: (m: string) => messages.push(m) };
-  const promise = spawnProcess(ctx as never, log as never, {
+  const log: Log = {
+    message: (m) => void messages.push(m),
+    error: () => undefined,
+    success: () => undefined,
+  };
+  const promise = spawnProcess(ctx, log, {
     cmd: "tool",
     args: [],
     errorLabel: "Tool",

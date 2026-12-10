@@ -15,11 +15,17 @@
  */
 
 import { describe, expect, it } from "vitest";
-import type { Context } from "./context";
 import { getPlatformSuffix } from "./npm";
+import { fakeContext } from "./test-utils";
 
+// The tests include platforms and architectures that Node doesn't list
 const ctxFor = (platform: string, arch: string) =>
-  ({ process: { platform, arch } }) as unknown as Context;
+  fakeContext({
+    process: {
+      platform: platform as NodeJS.Platform,
+      arch: arch as NodeJS.Architecture,
+    },
+  });
 
 describe("getPlatformSuffix", () => {
   it.each([

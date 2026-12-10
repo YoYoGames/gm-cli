@@ -17,13 +17,13 @@
 import nodePath from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Cache } from "./cache";
-import type { Context } from "./context";
 import { KnownError } from "./error";
 import {
   readGmOptions,
   resolveGmrtToolchainOptions,
   writeGmOptions,
 } from "./gm-options";
+import { fakeContext } from "./test-utils";
 
 /** A Context backed by an in-memory file system. */
 function memoryCtx(
@@ -31,7 +31,7 @@ function memoryCtx(
   platform: NodeJS.Platform = "linux",
 ) {
   const written: Record<string, string> = {};
-  const ctx = {
+  const ctx = fakeContext({
     path: nodePath,
     os: { platform: () => platform },
     fs: {
@@ -49,7 +49,7 @@ function memoryCtx(
         return Promise.resolve();
       },
     },
-  } as unknown as Context;
+  });
   const cache = {
     getSubDirPath: () => Promise.resolve(nodePath.resolve("cache", "schemas")),
   } as unknown as Cache;

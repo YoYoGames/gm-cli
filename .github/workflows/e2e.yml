@@ -59,6 +59,11 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm build
 
+      # The unit tests also run in the CI workflow, but only on Linux. Running them
+      # here covers Windows and macOS path handling.
+      - name: Unit tests
+        run: pnpm test
+
       - name: E2E (Bash)
         if: runner.os != 'Windows'
         run: bash scripts/e2e.sh
