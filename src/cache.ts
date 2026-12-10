@@ -177,6 +177,29 @@ export class Cache {
     return this._sharedPath.path;
   }
 
+  /**
+   * The path that `getSubDirPath` would return, without creating or changing
+   * anything on disk (it does not initialize the cache, so an incompatible
+   * cache is left alone). Undefined if no cache location is allowed.
+   * Use this to read from a cache that may not exist yet.
+   */
+  peekSubDirPath(
+    ctx: Pick<CacheCtx, "path">,
+    name: string,
+    { preferShared }: { preferShared: boolean } = { preferShared: false },
+  ): string | undefined {
+    const location =
+      preferShared && this._sharedPath.type !== "not-allowed"
+        ? this._sharedPath
+        : this._localPath;
+    if (location.type === "not-allowed") {
+      return undefined;
+    }
+    const base =
+      location.type === "initialized" ? location.path : location.intendedPath;
+    return ctx.path.join(base, name);
+  }
+
   async getSubDirPath(
     ctx: CacheCtx,
     name: string,

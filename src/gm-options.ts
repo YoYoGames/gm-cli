@@ -193,11 +193,12 @@ function parseGmOptions(
 
 const GM_OPTIONS_FILENAME = "gm-options.json";
 
-// Undefined if there is no "gm-options.json" file. Throws if
-// we fail to parse the file.
-export async function readGmOptions(
-  ctx: Context,
-  cache: Cache,
+/**
+ * Reads and parses "gm-options.json" without touching the cache. Undefined if
+ * there is no such file. Throws if we fail to parse the file.
+ */
+export async function readGmOptionsFile(
+  ctx: Pick<Context, "path" | "fs">,
   projectDir: string,
 ): Promise<GmOptions | undefined> {
   const filePath = ctx.path.join(projectDir, GM_OPTIONS_FILENAME);
@@ -211,14 +212,25 @@ export async function readGmOptions(
     throw e;
   }
 
-  let gmOptions: undefined | GmOptions;
   const parseResults = parseGmOptions(raw);
-  if (parseResults?.success) {
-    gmOptions = parseResults.options;
-  } else {
+  if (!parseResults.success) {
     throw new KnownError(
       `Failed to parse 'gm-options.json file. Errors:\n${parseResults.error}`,
     );
+  }
+  return parseResults.options;
+}
+
+// Undefined if there is no "gm-options.json" file. Throws if
+// we fail to parse the file.
+export async function readGmOptions(
+  ctx: Context,
+  cache: Cache,
+  projectDir: string,
+): Promise<GmOptions | undefined> {
+  const gmOptions = await readGmOptionsFile(ctx, projectDir);
+  if (gmOptions === undefined) {
+    return undefined;
   }
 
   // Make sure there is a schema file in our cache

@@ -216,6 +216,52 @@ describe("Cache with an inferred path", () => {
   });
 });
 
+describe("peekSubDirPath", () => {
+  it("returns the path without creating anything", async () => {
+    const dir = nodePath.join(tmp, "my-cache");
+    const ctx = makeCtx();
+    const cache = await Cache.initLazy(ctx, { type: "absolute", path: dir });
+    expect(cache.peekSubDirPath(ctx, "runtimes")).toBe(
+      nodePath.join(dir, "runtimes"),
+    );
+    await expect(fs.access(dir)).rejects.toThrow();
+  });
+
+  it("returns the shared path when preferred and allowed", async () => {
+    const home = nodePath.join(tmp, "home");
+    const ctx = makeCtx({ home });
+    const cache = await Cache.initLazy(ctx, {
+      type: "infer",
+      projectDir: nodePath.join(tmp, "proj"),
+    });
+    expect(cache.peekSubDirPath(ctx, "x", { preferShared: true })).toBe(
+      nodePath.join(home, ".cache", "GameMakerCLI", "x"),
+    );
+    expect(cache.peekSubDirPath(ctx, "x")).toBe(
+      nodePath.join(tmp, "proj", ".gmcache", "x"),
+    );
+    await expect(fs.access(home)).rejects.toThrow();
+  });
+
+  it("falls back to the local path when the shared cache is not allowed", async () => {
+    const dir = nodePath.join(tmp, "my-cache");
+    const ctx = makeCtx();
+    const cache = await Cache.initLazy(ctx, { type: "absolute", path: dir });
+    expect(cache.peekSubDirPath(ctx, "x", { preferShared: true })).toBe(
+      nodePath.join(dir, "x"),
+    );
+  });
+
+  it("is undefined when no cache location is allowed", async () => {
+    const ctx = makeCtx();
+    const cache = await Cache.initLazy(ctx, { type: "shared-only" });
+    expect(cache.peekSubDirPath(ctx, "x")).toBeUndefined();
+    expect(
+      cache.peekSubDirPath(ctx, "x", { preferShared: true }),
+    ).toBeDefined();
+  });
+});
+
 describe("Cache with a temporary path", () => {
   it("uses a directory under the OS temp dir with no shared cache", async () => {
     const ctx = makeCtx();

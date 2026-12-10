@@ -122,7 +122,7 @@ async function chmodRecursive(ctx: Context, dir: string) {
   }
 }
 
-function parseRuntimeVersionFromDirName(
+export function parseRuntimeVersionFromDirName(
   name: string,
 ): Gms2VersionPartial | undefined {
   const versionStr = name.replace(/^runtime-/, "");
@@ -130,7 +130,7 @@ function parseRuntimeVersionFromDirName(
   return result.success ? result.data : undefined;
 }
 
-async function findRuntimeLocation(
+export async function findRuntimeLocation(
   ctx: Context,
   runtimeDir: string,
   version?: Gms2VersionPartial,

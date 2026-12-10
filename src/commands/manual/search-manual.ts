@@ -13,30 +13,34 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { z } from "zod";
 import type { ManualLanguage } from "./command";
 import type { Context } from "~/context";
+import { KnownError } from "~/error";
+import { DEFAULT_MANUAL_CHANNEL, type ManualChannel } from "./channel";
+import { searchManualSite } from "./manual-site";
 
-const SearchResultSchema = z.object({
-  content: z.string().optional(),
-  url: z.string().optional(),
-});
+export interface SearchResult {
+  content?: string;
+  url?: string;
+}
 
-export type SearchResult = z.infer<typeof SearchResultSchema>;
-
+/**
+ * Searches the manual website's article index and returns the best match as
+ * Markdown, along with its URL. If nothing matches, the result is empty.
+ * Throws a KnownError if the website can't be searched.
+ */
 export async function searchManual(
   context: Context,
   query: string,
   language: ManualLanguage,
+  channel: ManualChannel = DEFAULT_MANUAL_CHANNEL,
 ): Promise<SearchResult> {
-  const response = await context.fetch("https://gx.mcp.opr.gg/ask", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({ query, language }),
-  });
-
-  return SearchResultSchema.parse(await response.json());
+  try {
+    return (await searchManualSite(context, query, language, channel)) ?? {};
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new KnownError(
+      `Could not search the GameMaker manual website: ${reason}`,
+    );
+  }
 }
