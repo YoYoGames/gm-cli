@@ -25,9 +25,9 @@ export interface SearchResult {
 }
 
 /**
- * Searches the manual website's article index. The result holds the matching
- * article's title and summary rather than its full text. If nothing matches,
- * the result is empty.
+ * Searches the manual website's article index and returns the best match as
+ * Markdown, along with its URL. If nothing matches, the result is empty.
+ * Throws a KnownError if the website can't be searched.
  */
 export async function searchManual(
   context: Context,

@@ -15,39 +15,50 @@
  */
 import { Cache } from "~/cache";
 import type { Context } from "~/context";
-import { findCachedIgor } from "~/igor";
-import { readGmOptions } from "~/gm-options";
-import { findProjectFile } from "~/project";
-import type { ToolchainVersion } from "~/toolchain";
+import { readGmOptionsFile } from "~/gm-options";
 import {
   findRuntimeLocation,
   parseRuntimeVersionFromDirName,
-  resolveRuntimeFeed,
-  type RUNTIME_FEEDS,
 } from "~/gms2/install-runtime";
+import { findProjectFile } from "~/project";
+import type { Gms2VersionPartial } from "~/toolchain";
 
 export type ManualChannel = "lts" | "monthly" | "beta";
 
 export const DEFAULT_MANUAL_CHANNEL: ManualChannel = "lts";
 
-const FEED_TO_CHANNEL: Record<keyof typeof RUNTIME_FEEDS, ManualChannel> = {
-  lts2026: "lts",
-  monthly: "monthly",
-  beta: "beta",
-};
+/** Beta runtimes have a minor version of 100 or more, e.g. 2026.200.0.1157. */
+const FIRST_BETA_MINOR = 100;
+/** The first major version that is released as an LTS, e.g. 2026.1.1.30. */
+const FIRST_LTS_MAJOR = 2026;
 
 /**
- * Works out which manual (lts, monthly or beta) matches the runtime that
- * `gm-cli run` would use, following the same order: --toolchain flag, then
- * gm-options.json, then GMS2.
+ * Which manual matches a GameMaker version. The release channel follows from
+ * the version number:
+ * - beta:    2026.200.x.x (minor of 100 or more)
+ * - LTS:     2026.1.x.x
+ * - monthly: older versions, e.g. 2024.14.x.x
+ */
+export function channelForVersion(version: Gms2VersionPartial): ManualChannel {
+  const [major, minor] = version;
+  if (minor !== undefined && minor >= FIRST_BETA_MINOR) {
+    return "beta";
+  }
+  return major >= FIRST_LTS_MAJOR ? "lts" : "monthly";
+}
+
+/**
+ * Works out which manual (LTS, monthly or beta) matches the runtime that
+ * `gm-cli run` would use: the toolchain in `gm-options.json`, otherwise GMS2.
+ * If a matching runtime is cached its version decides, otherwise the version
+ * requested in the toolchain does.
  *
- * This is best effort and never throws. It does no downloading: if there is no
- * project, no version to look up, or Igor is not already cached, the answer is
- * the default channel.
+ * This only reads. It never creates or changes a cache, downloads anything
+ * or starts a process. It never throws: with no project, no known version, a
+ * GMRT toolchain or any problem reading files, the answer is the default.
  */
 export async function resolveManualChannel(
   ctx: Context,
-  flags: { toolchain?: ToolchainVersion } = {},
 ): Promise<ManualChannel> {
   try {
     const projectPath = await findProjectFile(ctx, ctx.process.cwd());
@@ -55,39 +66,36 @@ export async function resolveManualChannel(
       return DEFAULT_MANUAL_CHANNEL;
     }
     const projectDir = ctx.path.dirname(projectPath);
-    const cache = await Cache.initLazy(ctx, { type: "infer", projectDir });
 
-    const gmOptions = await readGmOptions(ctx, cache, projectDir);
-    const toolchain = flags.toolchain ??
-      gmOptions?.toolchain ?? { type: "GMS2" };
+    const gmOptions = await readGmOptionsFile(ctx, projectDir);
+    const toolchain = gmOptions?.toolchain ?? { type: "GMS2" };
     if (toolchain.type !== "GMS2") {
-      // GMRT has no monthly/lts/beta channels
+      // GMRT has no LTS, monthly or beta channels
       return DEFAULT_MANUAL_CHANNEL;
     }
 
-    const runtimeDir = await cache.getSubDirPath(ctx, "runtimes-gms2", {
+    const cache = await Cache.initLazy(ctx, { type: "infer", projectDir });
+    const runtimeDir = cache.peekSubDirPath(ctx, "runtimes-gms2", {
       preferShared: true,
     });
-    const location = await findRuntimeLocation(
-      ctx,
-      runtimeDir,
-      toolchain.version,
-    );
-    // Same as `run`: a cached runtime decides the version, otherwise the request does
-    const version = location
-      ? parseRuntimeVersionFromDirName(ctx.path.basename(location))
-      : toolchain.version;
-    if (!version) {
-      return DEFAULT_MANUAL_CHANNEL;
+    let cachedVersion: Gms2VersionPartial | undefined;
+    if (runtimeDir) {
+      try {
+        const location = await findRuntimeLocation(
+          ctx,
+          runtimeDir,
+          toolchain.version,
+        );
+        cachedVersion = location
+          ? parseRuntimeVersionFromDirName(ctx.path.basename(location))
+          : undefined;
+      } catch {
+        // No runtimes have been installed yet
+      }
     }
 
-    const igorPath = await findCachedIgor(ctx, cache);
-    if (!igorPath) {
-      return DEFAULT_MANUAL_CHANNEL;
-    }
-
-    const { feed } = await resolveRuntimeFeed(ctx, { igorPath, version });
-    return FEED_TO_CHANNEL[feed];
+    const version = cachedVersion ?? toolchain.version;
+    return version ? channelForVersion(version) : DEFAULT_MANUAL_CHANNEL;
   } catch {
     return DEFAULT_MANUAL_CHANNEL;
   }

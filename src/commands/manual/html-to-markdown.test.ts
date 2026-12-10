@@ -123,6 +123,16 @@ describe("htmlToMarkdown", () => {
     expect(convert("")).toBe("");
   });
 
+  it("removes control characters, such as terminal escape sequences", () => {
+    expect(convert("<body><p>a&#27;[31mb&#0;c&#127;d&#x9b;e</p></body>")).toBe(
+      "a[31mbcde",
+    );
+  });
+
+  it("keeps tabs and newlines in code", () => {
+    expect(convert("<body><pre>a\n\tb</pre></body>")).toBe("```\na\n\tb\n```");
+  });
+
   it("survives malformed markup", () => {
     expect(() =>
       convert("<body><p>unclosed <b>bold<div>x</p></i></body>"),

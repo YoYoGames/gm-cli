@@ -163,7 +163,7 @@ export async function findRuntimeLocation(
 
 // Igor's RSS feeds for runtimes. We hard-code these rather than using Igor's
 // defaults because the default points at the discontinued monthlies feed.
-export const RUNTIME_FEEDS = {
+const RUNTIME_FEEDS = {
   lts2026: {
     url: "https://gms.yoyogames.com/Zeus-Runtime-LTS2026.rss",
     label: "LTS 2026",
@@ -181,22 +181,16 @@ export const RUNTIME_FEEDS = {
 // With no version constraint, always pull the latest from LTS2026. With a
 // constraint, try LTS2026 first and then monthly and then
 // fall back to beta.
-export async function resolveRuntimeFeed(
+async function resolveRuntimeFeed(
   ctx: Context,
   { igorPath, version }: { igorPath: string; version?: Gms2VersionPartial },
-): Promise<{
-  runtimeUrl: string;
-  feed: keyof typeof RUNTIME_FEEDS;
-  completeVersion?: Gms2Version;
-}> {
+): Promise<{ runtimeUrl: string; completeVersion?: Gms2Version }> {
   if (!version) {
-    return { runtimeUrl: RUNTIME_FEEDS.lts2026.url, feed: "lts2026" };
+    return { runtimeUrl: RUNTIME_FEEDS.lts2026.url };
   }
 
   const seenVersions: { version: Gms2Version; label: string }[] = [];
-  for (const [feed, { url: runtimeUrl, label }] of Object.entries(
-    RUNTIME_FEEDS,
-  ) as [keyof typeof RUNTIME_FEEDS, (typeof RUNTIME_FEEDS)[keyof typeof RUNTIME_FEEDS]][]) {
+  for (const { url: runtimeUrl, label } of Object.values(RUNTIME_FEEDS)) {
     const allVersions = await listRuntimes(ctx, { igorPath, runtimeUrl });
     for (const v of allVersions) {
       seenVersions.push({ version: v, label });
@@ -205,7 +199,7 @@ export async function resolveRuntimeFeed(
       .filter((v) => gms2VersionSatisfies(v, version))
       .sort((a, b) => gms2VersionCompare(b, a))[0];
     if (completeVersion) {
-      return { runtimeUrl, feed, completeVersion };
+      return { runtimeUrl, completeVersion };
     }
   }
 

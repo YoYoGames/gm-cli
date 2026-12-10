@@ -17,7 +17,7 @@ import fs from "node:fs/promises";
 import nodeOs from "node:os";
 import nodePath from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Context } from "~/context";
+import { fakeContext } from "~/test-utils";
 import {
   findBestEntry,
   parseTopicsFile,
@@ -124,13 +124,28 @@ describe("searchManualSite", () => {
     await fs.rm(tmp, { recursive: true, force: true });
   });
 
-  const makeCtx = (fetch: unknown) =>
-    ({
-      fetch,
+  // The shared cache goes under a fake home directory inside the temp directory
+  const makeCtx = (fetch: unknown, env: { CI?: boolean } = {}) =>
+    fakeContext({
+      fetch: fetch as typeof globalThis.fetch,
       fs,
       path: nodePath,
-      os: { tmpdir: () => tmp },
-    }) as unknown as Context;
+      env: {
+        CI: env.CI,
+        GAMEMAKER_CLI_CACHE_DIR: undefined,
+        GAMEMAKER_CLI_LICENSE: undefined,
+        GAMEMAKER_CLI_UNSTABLE_FEATURES: undefined,
+        NO_COLOR: undefined,
+        LOCALAPPDATA: undefined,
+        PROGRAMDATA: undefined,
+        XDG_CACHE_HOME: undefined,
+      },
+      os: {
+        platform: () => "linux",
+        homedir: () => nodePath.join(tmp, "home"),
+        tmpdir: () => nodePath.join(tmp, "tmpdir"),
+      },
+    });
 
   const ARTICLE_HTML =
     "<body><h1>array_pop</h1><p>Removes the <i>last</i> element.</p></body>";
@@ -227,6 +242,34 @@ describe("searchManualSite", () => {
       searchManualSite(makeCtx(fetch), "zzzzqqqq", "en", "lts"),
     ).resolves.toBeUndefined();
     expect(fetch.mock.calls.filter((c) => !isIndexCall(c))).toHaveLength(0);
+  });
+
+  it("caches the index in the per-user shared cache, not a shared temp dir", async () => {
+    const fetch = makeFetch(() => new Response(ARTICLE_HTML));
+    await searchManualSite(makeCtx(fetch), "array_pop", "en", "lts");
+    const cached = nodePath.join(
+      tmp,
+      "home",
+      ".cache",
+      "GameMakerCLI",
+      "manual",
+      "lts-en.json",
+    );
+    expect(JSON.parse(await fs.readFile(cached, "utf-8"))).toHaveLength(
+      ENTRIES.length,
+    );
+    await expect(
+      fs.access(nodePath.join(tmp, "tmpdir", "gm-cli-manual")),
+    ).rejects.toThrow();
+  });
+
+  it("uses a temporary cache in CI, where there is no shared cache", async () => {
+    const fetch = makeFetch(() => new Response(ARTICLE_HTML));
+    const ctx = makeCtx(fetch, { CI: true });
+    await searchManualSite(ctx, "array_pop", "en", "lts");
+    await searchManualSite(ctx, "array_pop", "en", "lts");
+    expect(fetch.mock.calls.filter(isIndexCall)).toHaveLength(1);
+    await expect(fs.access(nodePath.join(tmp, "home"))).rejects.toThrow();
   });
 
   it("throws when the index cannot be fetched", async () => {

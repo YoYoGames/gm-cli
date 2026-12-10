@@ -14,14 +14,15 @@
  * limitations under the License.
  */
 import { z } from "zod";
+import { Cache } from "~/cache";
 import type { Context } from "~/context";
 import type { ManualLanguage } from "./command";
 import type { ManualChannel } from "./channel";
 import { htmlToMarkdown } from "./html-to-markdown";
 
 /**
- * Fallback for when the manual query service is unavailable: search the
- * manual website's own article index directly.
+ * Searches the GameMaker manual website using its own article index
+ * (`whxdata/search_topics.js`), then fetches the matching article.
  */
 
 const MANUAL_BASE_URL = "https://manual.gamemaker.io";
@@ -141,15 +142,39 @@ async function readCachedIndex(
   }
 }
 
+/**
+ * The path to cache an index at. This uses the per-user shared cache so that
+ * other users of the machine can't plant files in it. In CI there is no shared
+ * cache, so a temporary one is used. Undefined if no cache can be set up, in
+ * which case the index is simply not cached.
+ */
+async function indexCacheFile(
+  ctx: Context,
+  language: ManualLanguage,
+  channel: ManualChannel,
+): Promise<string | undefined> {
+  try {
+    const cache = await Cache.initLazy(
+      ctx,
+      ctx.env.CI ? { type: "temporary" } : { type: "shared-only" },
+    );
+    const dir = await cache.getSubDirPath(ctx, "manual", {
+      preferShared: true,
+    });
+    return ctx.path.join(dir, `${channel}-${language}.json`);
+  } catch {
+    return undefined;
+  }
+}
+
 async function loadIndex(
   ctx: Context,
   language: ManualLanguage,
   channel: ManualChannel,
 ): Promise<ManualEntry[]> {
-  const dir = ctx.path.join(ctx.os.tmpdir(), "gm-cli-manual");
-  const file = ctx.path.join(dir, `${channel}-${language}.json`);
+  const file = await indexCacheFile(ctx, language, channel);
 
-  const cached = await readCachedIndex(ctx, file);
+  const cached = file ? await readCachedIndex(ctx, file) : undefined;
   if (cached) {
     return cached;
   }
@@ -162,11 +187,12 @@ async function loadIndex(
   }
   const entries = parseTopicsFile(await response.text());
 
-  try {
-    await ctx.fs.mkdir(dir, { recursive: true });
-    await ctx.fs.writeFile(file, JSON.stringify(entries));
-  } catch {
-    // The cache is only an optimisation
+  if (file) {
+    try {
+      await ctx.fs.writeFile(file, JSON.stringify(entries));
+    } catch {
+      // The cache is only an optimisation
+    }
   }
   return entries;
 }

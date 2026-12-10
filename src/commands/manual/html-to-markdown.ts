@@ -359,8 +359,18 @@ class Converter {
   }
 }
 
+// Control characters other than tab, newline and carriage return, which would
+// otherwise be interpreted by the terminal (e.g. escape sequences from &#27;)
+const CONTROL_CHARACTERS =
+  // eslint-disable-next-line no-control-regex
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
+
 /** Converts a manual article's HTML to Markdown. Returns "" if there is no content. */
 export function htmlToMarkdown(html: string, options: ConvertOptions): string {
   const root = parseHtml(html);
-  return new Converter(options).blocks(root.children).join("\n\n").trim();
+  return new Converter(options)
+    .blocks(root.children)
+    .join("\n\n")
+    .replace(CONTROL_CHARACTERS, "")
+    .trim();
 }
