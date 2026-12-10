@@ -30,7 +30,9 @@
     "fix:eslint": "eslint --fix --max-warnings 0",
     "fix:prettier": "prettier --write . --ignore-path .gitignore --ignore-path .prettierignore",
     "fix": "run-p fix:*",
-    "gen:ggbe-api": "node ./src/commands/gxgames/api/gen.ts"
+    "gen:ggbe-api": "node ./src/commands/gxgames/api/gen.ts",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "devDependencies": {
     "@clack/prompts": "^1.1.0",
@@ -55,6 +57,7 @@
     "tsup": "^6.7.0",
     "typescript": "5.6.x",
     "typescript-eslint": "^8.58.1",
+    "vitest": "^5.1.2",
     "zod": "^4.3.6"
   },
   "inlinedDependencies": {

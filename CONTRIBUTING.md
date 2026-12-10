@@ -6,6 +6,19 @@ pnpm build
 pnpm link
 ```
 
+## Testing
+
+Unit tests use [Vitest](https://vitest.dev) and live next to the code they test, in `src/**/*.test.ts`.
+
+```sh
+pnpm test        # run all tests once (this is what CI runs)
+pnpm test:watch  # re-run affected tests when files change
+```
+
+Tests build their `Context` with `fakeContext` from `src/test-utils.ts`, which only needs the parts of the context the code under test uses. Use temp directories or in-memory fakes, and never touch the real home directory or cache. CI runs the tests on Linux, macOS and Windows.
+
+## Requirements
+
 GM-CLI supports Node.js 22.13.0 and later. Note that `pnpm gen:ggbe-api` runs a TypeScript file directly, which requires Node.js 22.18.0+ (or `--experimental-strip-types` on older 22.x releases).
 
 ## Versioning policy
