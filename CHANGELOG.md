@@ -1,5 +1,7 @@
 # Unreleased
 
+- Fix: `gm-cli manual` no longer depends on the discontinued manual query service. It now searches the GameMaker manual website directly, and picks the LTS, monthly or beta manual to match the runtime in use. ([#269](https://github.com/YoYoGames/gm-cli/issues/269))
+
 - Change: The minimum supported Node.js version is now 22.13.0 (previously 24). ([#222](https://github.com/YoYoGames/gm-cli/issues/222))
 
 # 2.4.1

@@ -44,6 +44,29 @@ export const IGOR_PLATFORM_DIRS: Record<string, string> = {
   darwin: "osx",
 };
 
+function igorPathIn(ctx: Context, destDir: string): string {
+  const platform = ctx.process.platform;
+  const arch = ctx.process.arch;
+  const platformDir = IGOR_PLATFORM_DIRS[platform] ?? platform;
+  const exeName = platform === "win32" ? "Igor.exe" : "Igor";
+  return ctx.path.join(
+    destDir,
+    platformDir,
+    // We currently use x64 builds even on ARM windows
+    platform === "win32" ? "x64" : arch,
+    exeName,
+  );
+}
+
+/** Returns the path to Igor if it is already in the cache. Never downloads. */
+export async function findCachedIgor(
+  ctx: Context,
+  cache: Cache,
+): Promise<string | undefined> {
+  const igorPath = igorPathIn(ctx, await cache.getSubDirPath(ctx, "igor"));
+  return (await exists(ctx, igorPath)) ? igorPath : undefined;
+}
+
 export async function downloadIgor(
   ctx: Context,
   log: Log,
@@ -52,15 +75,7 @@ export async function downloadIgor(
   const destDir = await cache.getSubDirPath(ctx, "igor");
   const platform = ctx.process.platform;
   const arch = ctx.process.arch;
-  const platformDir = IGOR_PLATFORM_DIRS[platform] ?? platform;
-  const exeName = platform === "win32" ? "Igor.exe" : "Igor";
-  const igorPath = ctx.path.join(
-    destDir,
-    platformDir,
-    // We currently use x64 builds even on ARM windows
-    platform === "win32" ? "x64" : arch,
-    exeName,
-  );
+  const igorPath = igorPathIn(ctx, destDir);
 
   if (await exists(ctx, igorPath)) {
     return igorPath;

@@ -16,6 +16,7 @@
 import type { Context } from "~/context";
 import type { ManualLanguage } from "./command";
 import { searchManual } from "./search-manual";
+import { resolveManualChannel } from "./channel";
 import { KnownError } from "~/error";
 import chalk from "chalk";
 
@@ -26,7 +27,13 @@ export default async function (
   },
   query: string,
 ): Promise<void> {
-  const result = await searchManual(this, query, flags.language ?? "en");
+  const channel = await resolveManualChannel(this);
+  const result = await searchManual(
+    this,
+    query,
+    flags.language ?? "en",
+    channel,
+  );
 
   if (!result.url) {
     throw new KnownError("No results found");

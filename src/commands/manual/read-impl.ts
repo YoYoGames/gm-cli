@@ -21,11 +21,20 @@ import { searchManual } from "./search-manual";
 import chalk from "chalk";
 import { KnownError } from "~/error";
 import supportsHyperlinks from "supports-hyperlinks";
+import {
+  DEFAULT_MANUAL_CHANNEL,
+  resolveManualChannel,
+  type ManualChannel,
+} from "./channel";
 
 const formatLink = chalk.blue.underline;
 
 // Use Operating System Commands to create a terminal hyperlink
-function toTerminalLink(input: string, language: ManualLanguage): string {
+function toTerminalLink(
+  input: string,
+  language: ManualLanguage,
+  channel: ManualChannel,
+): string {
   const match = /^(.+?)\s+\(([^)]+)\)$/.exec(input);
 
   if (!match) {
@@ -39,7 +48,7 @@ function toTerminalLink(input: string, language: ManualLanguage): string {
   }
 
   return formatLink(
-    `\x1b]8;;${toManualUrl(url, language)}\x1b\\${title}\x1b]8;;\x1b\\`,
+    `\x1b]8;;${toManualUrl(url, language, channel)}\x1b\\${title}\x1b]8;;\x1b\\`,
   );
 }
 
@@ -49,8 +58,15 @@ function stripLink(link: string): string {
   return text ? `\x1b[3m${text}\x1b[0m` : link;
 }
 
-export function toManualUrl(articlePath: string, language: ManualLanguage) {
-  return `https://manual.gamemaker.io/monthly/${language}/${articlePath}`;
+export function toManualUrl(
+  articlePath: string,
+  language: ManualLanguage,
+  channel: ManualChannel = DEFAULT_MANUAL_CHANNEL,
+) {
+  if (/^https?:\/\//i.test(articlePath)) {
+    return articlePath;
+  }
+  return `https://manual.gamemaker.io/${channel}/${language}/${articlePath}`;
 }
 
 export default async function (
@@ -61,7 +77,8 @@ export default async function (
   query: string,
 ): Promise<void> {
   const language = flags.language ?? "en";
-  const result = await searchManual(this, query, language);
+  const channel = await resolveManualChannel(this);
+  const result = await searchManual(this, query, language, channel);
 
   if (!result.content || !result.url) {
     throw new KnownError("No results found");
@@ -80,7 +97,7 @@ export default async function (
       showSectionPrefix: false,
       reflowText: true,
       link: useHyperlinks
-        ? (link: string) => toTerminalLink(link, language)
+        ? (link: string) => toTerminalLink(link, language, channel)
         : stripLink,
       href: useHyperlinks ? (href: string) => href : () => "",
     }),

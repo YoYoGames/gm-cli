@@ -122,7 +122,7 @@ async function chmodRecursive(ctx: Context, dir: string) {
   }
 }
 
-function parseRuntimeVersionFromDirName(
+export function parseRuntimeVersionFromDirName(
   name: string,
 ): Gms2VersionPartial | undefined {
   const versionStr = name.replace(/^runtime-/, "");
@@ -130,7 +130,7 @@ function parseRuntimeVersionFromDirName(
   return result.success ? result.data : undefined;
 }
 
-async function findRuntimeLocation(
+export async function findRuntimeLocation(
   ctx: Context,
   runtimeDir: string,
   version?: Gms2VersionPartial,
@@ -163,7 +163,7 @@ async function findRuntimeLocation(
 
 // Igor's RSS feeds for runtimes. We hard-code these rather than using Igor's
 // defaults because the default points at the discontinued monthlies feed.
-const RUNTIME_FEEDS = {
+export const RUNTIME_FEEDS = {
   lts2026: {
     url: "https://gms.yoyogames.com/Zeus-Runtime-LTS2026.rss",
     label: "LTS 2026",
@@ -181,16 +181,22 @@ const RUNTIME_FEEDS = {
 // With no version constraint, always pull the latest from LTS2026. With a
 // constraint, try LTS2026 first and then monthly and then
 // fall back to beta.
-async function resolveRuntimeFeed(
+export async function resolveRuntimeFeed(
   ctx: Context,
   { igorPath, version }: { igorPath: string; version?: Gms2VersionPartial },
-): Promise<{ runtimeUrl: string; completeVersion?: Gms2Version }> {
+): Promise<{
+  runtimeUrl: string;
+  feed: keyof typeof RUNTIME_FEEDS;
+  completeVersion?: Gms2Version;
+}> {
   if (!version) {
-    return { runtimeUrl: RUNTIME_FEEDS.lts2026.url };
+    return { runtimeUrl: RUNTIME_FEEDS.lts2026.url, feed: "lts2026" };
   }
 
   const seenVersions: { version: Gms2Version; label: string }[] = [];
-  for (const { url: runtimeUrl, label } of Object.values(RUNTIME_FEEDS)) {
+  for (const [feed, { url: runtimeUrl, label }] of Object.entries(
+    RUNTIME_FEEDS,
+  ) as [keyof typeof RUNTIME_FEEDS, (typeof RUNTIME_FEEDS)[keyof typeof RUNTIME_FEEDS]][]) {
     const allVersions = await listRuntimes(ctx, { igorPath, runtimeUrl });
     for (const v of allVersions) {
       seenVersions.push({ version: v, label });
@@ -199,7 +205,7 @@ async function resolveRuntimeFeed(
       .filter((v) => gms2VersionSatisfies(v, version))
       .sort((a, b) => gms2VersionCompare(b, a))[0];
     if (completeVersion) {
-      return { runtimeUrl, completeVersion };
+      return { runtimeUrl, feed, completeVersion };
     }
   }
 
