@@ -18,6 +18,8 @@ import type { Context } from "./context";
 import type { Log } from "./log";
 import { KnownError } from "./error";
 
+const STDIO_DRAIN_MS = 500;
+
 export function spawnProcess(
   ctx: Pick<Context, "child_process" | "process">,
   log: Log,
@@ -84,7 +86,14 @@ export function spawnProcess(
       reject(err);
     });
 
-    child.on("close", (code) => {
+    let finished = false;
+    let drainTimer: NodeJS.Timeout | undefined;
+    const finish = (code: number | null) => {
+      if (finished) {
+        return;
+      }
+      finished = true;
+      clearTimeout(drainTimer);
       if (onSignal) {
         ctx.process.removeListener("SIGINT", onSignal);
         ctx.process.removeListener("SIGTERM", onSignal);
@@ -100,10 +109,27 @@ export function spawnProcess(
       } else {
         reject(
           new KnownError(
-            errorMessage || `${errorLabel} exited with code ${String(code)}`,
+            // `| 0` shows Windows' unsigned -1 (4294967295) as -1
+            errorMessage ||
+              `${errorLabel} exited with code ${String(code | 0)}`,
           ),
         );
       }
+    };
+
+    // "close" fires once the child has exited and its stdio is closed.
+    child.on("close", finish);
+
+    // The child can start a background process that keeps inheriting the
+    // stdio pipes (adb starts its server this way), so "close" may never come.
+    // Once the child has exited, give the pipes a moment to drain and then
+    // stop waiting for them.
+    child.on("exit", (code) => {
+      drainTimer = setTimeout(() => {
+        child.stdout.destroy();
+        child.stderr.destroy();
+        finish(code);
+      }, STDIO_DRAIN_MS);
     });
   });
 }
