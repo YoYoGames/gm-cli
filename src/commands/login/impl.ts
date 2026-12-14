@@ -18,17 +18,52 @@ import { Cache, type CacheType } from "~/cache";
 import type { Context } from "~/context";
 import { downloadIgor, fetchLicense } from "~/igor";
 import { KnownError } from "~/error";
-import { findProjectFile } from "~/project";
+import { findProjectFile, parseProjectPath, type ProjectPath } from "~/project";
 
 export const LICENSE_FILENAME = "licence.plist";
+
+/** Accepts a .yyp file, or a directory that contains one. */
+async function resolveProjectArg(
+  ctx: Context,
+  arg: string,
+): Promise<ProjectPath> {
+  if (arg.endsWith(".yyp")) {
+    return parseProjectPath(ctx, arg);
+  }
+  const dir = ctx.path.resolve(arg);
+  let found: ProjectPath | undefined;
+  try {
+    found = await findProjectFile(ctx, dir);
+  } catch {
+    throw new KnownError(`Could not read the directory '${dir}'.`);
+  }
+  if (!found) {
+    throw new KnownError(`No .yyp project file found in '${dir}'.`);
+  }
+  return found;
+}
 
 export default async function (
   this: Context,
   flags: { print?: boolean; cacheDir?: string },
   accessKey: string,
+  projectArg?: string,
 ): Promise<void> {
-  const cwd = this.process.cwd();
-  const projectPath = await findProjectFile(this, cwd);
+  const explicitProject =
+    projectArg !== undefined
+      ? await resolveProjectArg(this, projectArg)
+      : undefined;
+  const projectPath =
+    explicitProject ?? (await findProjectFile(this, this.process.cwd()));
+
+  // By default the license is saved globally so one sign-in covers every
+  // project. A project argument, --cacheDir, GAMEMAKER_CLI_CACHE_DIR or CI
+  // (none of which allow the shared cache) save it in that cache instead.
+  const saveGlobally =
+    explicitProject === undefined &&
+    !flags.cacheDir &&
+    !this.env.GAMEMAKER_CLI_CACHE_DIR &&
+    !this.env.CI;
 
   const cacheType: CacheType = flags.cacheDir
     ? { type: "absolute", path: flags.cacheDir }
@@ -37,11 +72,12 @@ export default async function (
       : // It's fine not to use the cache in a project dir, if so we just use a temporary one
         { type: "temporary" };
 
+  // Used for downloading Igor
   const cache = await Cache.initLazy(this, cacheType);
 
-  if (cacheType.type === "temporary" && !flags.print) {
+  if (cacheType.type === "temporary" && !flags.print && !saveGlobally) {
     throw new KnownError(
-      "No project found in the current directory. Run this command from a project directory, or use --print to output the license to stdout.",
+      "No project found in the current directory. Pass the project to sign in for, run this command from a project directory, or use --print to output the license to stdout.",
     );
   }
 
@@ -61,7 +97,11 @@ export default async function (
         `gm-licence-${String(this.process.pid)}.plist`,
       )
     : this.path.join(
-        await cache.getSubDirPath(this, "license"),
+        saveGlobally
+          ? await (
+              await Cache.initLazy(this, { type: "shared-only" })
+            ).getSubDirPath(this, "license", { preferShared: true })
+          : await cache.getSubDirPath(this, "license"),
         LICENSE_FILENAME,
       );
 

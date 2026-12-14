@@ -224,8 +224,12 @@ export async function runBuildPipeline(
 const GUEST_ACCESS_KEY = "09bdd0bc8c2f6cce3391a16679ede918";
 const LICENSE_RENEWAL_THRESHOLD_DAYS = 7;
 
+function isGuestLicense(content: string): boolean {
+  return /name<\/key>\s*<string>Guest<\/string>/.test(content);
+}
+
 function parseGuestLicenseExpiry(content: string): Date | null {
-  if (!/name<\/key>\s*<string>Guest<\/string>/.test(content)) {
+  if (!isGuestLicense(content)) {
     return null;
   }
   const m = /expiry_date<\/key>\s*<string>([^<]+)<\/string>/.exec(content);
@@ -262,8 +266,31 @@ async function getLicense(
     return envLicense;
   }
 
+  // Licences from before login became global live in the project's own cache.
+  // A signed-in one there still wins, a cached guest licence does not (it must
+  // not shadow a global sign-in).
+  const projectLicenseDir = cache.peekSubDirPath(ctx, "license");
+  const globalLicenseDir = cache.peekSubDirPath(ctx, "license", {
+    preferShared: true,
+  });
+  if (
+    projectLicenseDir !== undefined &&
+    projectLicenseDir !== globalLicenseDir
+  ) {
+    const projectLicenseFile = ctx.path.join(
+      projectLicenseDir,
+      LICENSE_FILENAME,
+    );
+    if (
+      (await exists(ctx, projectLicenseFile)) &&
+      !isGuestLicense(await ctx.fs.readFile(projectLicenseFile, "utf-8"))
+    ) {
+      return projectLicenseFile;
+    }
+  }
+
   const cachedLicenseFile = ctx.path.join(
-    await cache.getSubDirPath(ctx, "license"),
+    await cache.getSubDirPath(ctx, "license", { preferShared: true }),
     LICENSE_FILENAME,
   );
 
