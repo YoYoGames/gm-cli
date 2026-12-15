@@ -140,8 +140,9 @@ export async function runBuildPipeline(
   igorLog.success("Igor downloaded");
 
   const licenseLog = ctx.makeTaskLogger("Fetching license");
-  const licenseFile = await getLicense(ctx, flags, cache, igorPath, licenseLog);
-  licenseLog.success("License fetched");
+  const license = await getLicense(ctx, flags, cache, igorPath, licenseLog);
+  const licenseFile = license.file;
+  licenseLog.success(licenseSummary(license));
 
   const prefabsLog = ctx.makeTaskLogger("Restoring prefabs");
   let prefabsDir: string;
@@ -176,7 +177,33 @@ export async function runBuildPipeline(
         )
       : {};
 
-    await useGmrt(
+    await withLicenseHint(license, () =>
+      useGmrt(
+        ctx,
+        cache,
+        command,
+        {
+          prefabsDir,
+          projectPath,
+          target,
+          runtime,
+          verbose,
+          licenseFile,
+          version: toolchain.type === "GMRT" ? toolchain.version : undefined,
+          toolchainOptions,
+          config: flags.config,
+        },
+        {
+          gmpmExecutablePath,
+          projectToolPath,
+        },
+      ),
+    );
+    return;
+  }
+
+  await withLicenseHint(license, () =>
+    useGms2(
       ctx,
       cache,
       command,
@@ -187,45 +214,27 @@ export async function runBuildPipeline(
         runtime,
         verbose,
         licenseFile,
-        version: toolchain.type === "GMRT" ? toolchain.version : undefined,
-        toolchainOptions,
+        version: toolchain?.type === "GMS2" ? toolchain.version : undefined,
+        toolchainOptions: toolchainOptionsParsed.GMS2 ?? gmOptions?.gms2 ?? {},
         config: flags.config,
       },
       {
-        gmpmExecutablePath,
+        igorPath,
         projectToolPath,
       },
-    );
-    return;
-  }
-
-  await useGms2(
-    ctx,
-    cache,
-    command,
-    {
-      prefabsDir,
-      projectPath,
-      target,
-      runtime,
-      verbose,
-      licenseFile,
-      version: toolchain?.type === "GMS2" ? toolchain.version : undefined,
-      toolchainOptions: toolchainOptionsParsed.GMS2 ?? gmOptions?.gms2 ?? {},
-      config: flags.config,
-    },
-    {
-      igorPath,
-      projectToolPath,
-    },
+    ),
   );
 }
 
 const GUEST_ACCESS_KEY = "09bdd0bc8c2f6cce3391a16679ede918";
 const LICENSE_RENEWAL_THRESHOLD_DAYS = 7;
 
+function isGuestLicense(content: string): boolean {
+  return /name<\/key>\s*<string>Guest<\/string>/.test(content);
+}
+
 function parseGuestLicenseExpiry(content: string): Date | null {
-  if (!/name<\/key>\s*<string>Guest<\/string>/.test(content)) {
+  if (!isGuestLicense(content)) {
     return null;
   }
   const m = /expiry_date<\/key>\s*<string>([^<]+)<\/string>/.exec(content);
@@ -244,26 +253,116 @@ function isExpiringSoon(
   return expiry.getTime() - Date.now() <= msThreshold;
 }
 
-async function getLicense(
+/** Where the license a build uses was loaded from. */
+export type LicenseSource =
+  | "flag"
+  | "env"
+  /** Saved in the project's own cache, usually by `login` before it was global. */
+  | "project-cache"
+  | "cache";
+
+export interface ResolvedLicense {
+  file: string;
+  source: LicenseSource;
+}
+
+/**
+ * Explains where the license came from and how to change it. Shown when a build
+ * fails with something that looks licence related, as the error alone doesn't
+ * say which license was used.
+ */
+export function licenseFailureHint({ file, source }: ResolvedLicense): string {
+  switch (source) {
+    case "flag":
+      return `The license was set with --license (${file}), which takes precedence over a saved one.`;
+    case "env":
+      return `The license was set with GAMEMAKER_CLI_LICENSE (${file}), which takes precedence over a saved one.`;
+    case "project-cache":
+      return `The license used is ${file}, saved in this project's cache by an earlier login. It takes precedence over a global login. Delete that file to use the global license, or replace it with \`gm-cli login <key> <project>\`. \`gm-cli login <key>\` signs in globally for all projects.`;
+    case "cache":
+      return `The license used is ${file}. \`gm-cli login <key>\` signs in globally for all projects, or pass a project to sign in for just that one.`;
+  }
+}
+
+/** One line saying which license the build uses, shown once it is chosen. */
+export function licenseSummary({ file, source }: ResolvedLicense): string {
+  switch (source) {
+    case "flag":
+      return `Using license from --license: ${file}`;
+    case "env":
+      return `Using license from GAMEMAKER_CLI_LICENSE: ${file}`;
+    case "project-cache":
+      return `Using license from this project's cache: ${file}`;
+    case "cache":
+      return `Using license: ${file}`;
+  }
+}
+
+/**
+ * What Igor reports when it rejects the license. It doesn't say "license": the
+ * asset compiler fails with "Permission Error : Unable to obtain permission to
+ * execute" (Reason Code 0000002B) for a license it can't accept.
+ */
+const LICENSE_ERROR = /licen[sc]e|Unable to obtain permission to execute/i;
+
+/** Adds the license hint to a failure that looks licence related. */
+export async function withLicenseHint(
+  license: ResolvedLicense,
+  run: () => Promise<void>,
+): Promise<void> {
+  try {
+    await run();
+  } catch (e) {
+    if (e instanceof Error && LICENSE_ERROR.test(e.message)) {
+      throw new KnownError(
+        `${e.message}\nThis looks like a license problem. ${licenseFailureHint(license)}`,
+      );
+    }
+    throw e;
+  }
+}
+
+export async function getLicense(
   ctx: Context,
   flags: CommonCliBuildFlags,
   cache: Cache,
   igorPath: string,
   log: Log,
-): Promise<string> {
+): Promise<ResolvedLicense> {
   if (flags.license !== undefined) {
-    log.message(`Using --license="${flags.license}"`);
-    return flags.license;
+    return { file: flags.license, source: "flag" };
   }
 
   const envLicense = ctx.env.GAMEMAKER_CLI_LICENSE;
   if (envLicense !== undefined) {
-    log.message(`Using GAMEMAKER_CLI_LICENSE="${envLicense}"`);
-    return envLicense;
+    return { file: envLicense, source: "env" };
+  }
+
+  // Licences from before login became global live in the project's own cache.
+  // A signed-in one there still wins, a cached guest licence does not (it must
+  // not shadow a global sign-in).
+  const projectLicenseDir = cache.peekSubDirPath(ctx, "license");
+  const globalLicenseDir = cache.peekSubDirPath(ctx, "license", {
+    preferShared: true,
+  });
+  if (
+    projectLicenseDir !== undefined &&
+    projectLicenseDir !== globalLicenseDir
+  ) {
+    const projectLicenseFile = ctx.path.join(
+      projectLicenseDir,
+      LICENSE_FILENAME,
+    );
+    if (
+      (await exists(ctx, projectLicenseFile)) &&
+      !isGuestLicense(await ctx.fs.readFile(projectLicenseFile, "utf-8"))
+    ) {
+      return { file: projectLicenseFile, source: "project-cache" };
+    }
   }
 
   const cachedLicenseFile = ctx.path.join(
-    await cache.getSubDirPath(ctx, "license"),
+    await cache.getSubDirPath(ctx, "license", { preferShared: true }),
     LICENSE_FILENAME,
   );
 
@@ -290,7 +389,7 @@ async function getLicense(
     });
   }
 
-  return cachedLicenseFile;
+  return { file: cachedLicenseFile, source: "cache" };
 }
 
 function parseToolchainOptions(

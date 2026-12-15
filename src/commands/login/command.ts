@@ -27,6 +27,13 @@ export const loginCommand = buildCommand({
           placeholder: "access-key",
           parse: String,
         },
+        {
+          brief:
+            "Project .yyp file or its directory, to save the license in that project's cache instead of the global one",
+          placeholder: "project",
+          parse: String,
+          optional: true,
+        },
       ],
     },
     flags: {
@@ -38,7 +45,7 @@ export const loginCommand = buildCommand({
       cacheDir: {
         kind: "parsed",
         parse: String,
-        brief: "Cache directory",
+        brief: "Cache directory (saves the license there, not globally)",
         optional: true,
       },
     },
@@ -46,6 +53,6 @@ export const loginCommand = buildCommand({
   docs: {
     brief: "Sign-in using an access key",
     fullDescription:
-      "Sign-in using an access key.\n\nYou can issue an access key at: https://gamemaker.io/en/account/access-keys",
+      "Sign-in using an access key.\n\nThe license is saved globally, so you only need to sign in once and it is used by every project. Pass a project to save it in that project's cache only. In CI, or when GAMEMAKER_CLI_CACHE_DIR or --cacheDir is set, the license is saved in the project's (or given) cache instead.\n\nYou can issue an access key at: https://gamemaker.io/en/account/access-keys",
   },
 });

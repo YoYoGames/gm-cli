@@ -56,6 +56,7 @@ GameMaker CLI automatically gives you a guest license, so there is no need to si
 ```
 npx @gamemaker/gm-cli@latest login <my key>
 ```
+The license is saved globally, so you only need to sign in once, from any directory, and it is used by all your projects. To sign in for a single project instead, pass its `.yyp` file or directory: `gm-cli login <my key> path/to/project`. In CI, or when `GAMEMAKER_CLI_CACHE_DIR` or `--cacheDir` is set, the license is saved in the project's (or given) cache instead.
 
 ### Query the GameMaker Manual
  The command `gm-cli manual` can be used to _semantically_ search [GameMaker Manual](https://manual.gamemaker.io/monthly/en/). Use the `open` subcommand to open a a web page in your browser. You can also get results in a specific language through `--language`. Try it out:
