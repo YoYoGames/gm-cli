@@ -15,7 +15,7 @@
  */
 
 import { Cache, type CacheType } from "~/cache";
-import type { Context } from "~/context";
+import { exists, type Context } from "~/context";
 import { downloadIgor, fetchLicense } from "~/igor";
 import { KnownError } from "~/error";
 import { findProjectFile, parseProjectPath, type ProjectPath } from "~/project";
@@ -23,12 +23,17 @@ import { findProjectFile, parseProjectPath, type ProjectPath } from "~/project";
 export const LICENSE_FILENAME = "licence.plist";
 
 /** Accepts a .yyp file, or a directory that contains one. */
-async function resolveProjectArg(
+export async function resolveProjectArg(
   ctx: Context,
   arg: string,
 ): Promise<ProjectPath> {
   if (arg.endsWith(".yyp")) {
-    return parseProjectPath(ctx, arg);
+    const file = parseProjectPath(ctx, arg);
+    // Without this a typo'd path gets a license cache created next to it
+    if (!(await exists(ctx, file))) {
+      throw new KnownError(`Project file '${file}' does not exist.`);
+    }
+    return file;
   }
   const dir = ctx.path.resolve(arg);
   let found: ProjectPath | undefined;
