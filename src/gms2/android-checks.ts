@@ -43,14 +43,20 @@ const MIN_GRADLE_FOR_JAVA: Record<number, string> = {
 const MIN_JAVA_FOR_GRADLE_9 = 17;
 const MIN_JAVA_FOR_AGP_8 = 17;
 
-const REQUIRED_PATHS = ["sdkPath", "ndkPath", "jdkPath"] as const;
-
 /**
- * Igor can't build for Android without the SDK, NDK and JDK locations, and
- * only complains that it needs a `uf` argument, so check up front.
+ * Igor can't build for Android without the SDK and JDK locations, and only
+ * complains that it needs a `uf` argument, so check up front. The NDK is only
+ * needed to compile native code, which VM builds don't do.
  */
-export function checkAndroidPaths(options: AndroidOptions): void {
-  const missing = REQUIRED_PATHS.filter((key) => !options[key]);
+export function checkAndroidPaths(
+  options: AndroidOptions,
+  runtime: "YYC" | "VM" = "YYC",
+): void {
+  const required = ["sdkPath", "jdkPath"] as const;
+  const missing: string[] = [
+    ...required.filter((key) => !options[key]),
+    ...(runtime === "YYC" && !options.ndkPath ? ["ndkPath"] : []),
+  ];
   if (missing.length > 0) {
     throw new KnownError(
       `Building for Android requires ${missing.map((m) => `gms2.android.${m}`).join(", ")}.\nSet ${missing.length === 1 ? "it" : "them"} in gm-options.json or --toolchain-options.`,
@@ -146,12 +152,21 @@ export function javaCompatibilityProblem(
   if (gradle) {
     const needed = parseVersion(MIN_GRADLE_FOR_JAVA[java]);
     if (needed && !atLeast(gradle, needed)) {
-      const maxJava = Math.max(
-        ...Object.entries(MIN_GRADLE_FOR_JAVA)
-          .filter(([, v]) => atLeast(gradle, parseVersion(v) ?? [0, 0]))
-          .map(([j]) => Number(j)),
-      );
-      return `Java ${String(java)} needs Gradle ${MIN_GRADLE_FOR_JAVA[java] ?? ""} or newer, but the project uses Gradle ${project.gradle ?? ""}${used}, which supports up to Java ${String(maxJava)}. Use a JDK between ${String(MIN_JAVA_FOR_AGP_8)} and ${String(maxJava)}, or raise the Gradle version in the project's Android options.`;
+      const supported = Object.entries(MIN_GRADLE_FOR_JAVA)
+        .filter(([, v]) => atLeast(gradle, parseVersion(v) ?? [0, 0]))
+        .map(([j]) => Number(j));
+      const start = `Java ${String(java)} needs Gradle ${MIN_GRADLE_FOR_JAVA[java] ?? ""} or newer, but the project uses Gradle ${project.gradle ?? ""}${used}`;
+      if (supported.length === 0) {
+        // Older than every Gradle in the table, so no JDK in it can work
+        return `${start}. Raise the Gradle version in the project's Android options to at least ${MIN_GRADLE_FOR_JAVA[java] ?? ""}.`;
+      }
+      const maxJava = Math.max(...supported);
+      // Android Gradle Plugin 8 can't run on a JDK older than 17
+      const jdkAdvice =
+        plugin && plugin[0] >= 8
+          ? `a JDK between ${String(MIN_JAVA_FOR_AGP_8)} and ${String(maxJava)}`
+          : `a JDK up to Java ${String(maxJava)}`;
+      return `${start}, which supports up to Java ${String(maxJava)}. Use ${jdkAdvice}, or raise the Gradle version in the project's Android options.`;
     }
     if (gradle[0] >= 9 && java < MIN_JAVA_FOR_GRADLE_9) {
       return `Gradle ${project.gradle ?? ""}${used} needs Java ${String(MIN_JAVA_FOR_GRADLE_9)} or newer, but gms2.android.jdkPath is Java ${String(java)}.`;
@@ -207,8 +222,9 @@ export async function checkAndroidSetup(
   projectPath: string,
   config: string | undefined,
   log: Log,
+  runtime: "YYC" | "VM" = "YYC",
 ): Promise<void> {
-  checkAndroidPaths(options);
+  checkAndroidPaths(options, runtime);
   const project = await readAndroidProjectVersions(ctx, projectPath, config);
   for (const warning of await androidWarnings(ctx, options, project)) {
     log.message(`Warning: ${warning}`);

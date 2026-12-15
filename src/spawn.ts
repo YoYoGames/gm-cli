@@ -29,6 +29,7 @@ export function spawnProcess(
     onSignal,
     errorLabel,
     verbose = false,
+    stopWaitingForStdioAfterExit = false,
     parseStderr = (s: string) => ({ errorMessage: s, shouldThrow: false }),
   }: {
     cmd: string;
@@ -36,6 +37,13 @@ export function spawnProcess(
     onSignal?: () => void;
     errorLabel: string;
     verbose?: boolean;
+    /**
+     * Stop waiting for the stdio pipes shortly after the child exits. Only for
+     * children known to start a background process (like adb's server) that
+     * keeps the pipes open: anything still writing to them afterwards is cut
+     * off.
+     */
+    stopWaitingForStdioAfterExit?: boolean;
     parseStderr?: (stderr: string) => {
       errorMessage: string;
       shouldThrow: boolean;
@@ -125,6 +133,9 @@ export function spawnProcess(
     // Once the child has exited, give the pipes a moment to drain and then
     // stop waiting for them.
     child.on("exit", (code) => {
+      if (!stopWaitingForStdioAfterExit) {
+        return;
+      }
       drainTimer = setTimeout(() => {
         child.stdout.destroy();
         child.stderr.destroy();

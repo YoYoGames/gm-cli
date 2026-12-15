@@ -48,7 +48,16 @@ describe("checkAndroidPaths", () => {
   it("names every missing path", () => {
     expect(() => {
       checkAndroidPaths({ sdkPath: "sdk" });
-    }).toThrow("gms2.android.ndkPath, gms2.android.jdkPath");
+    }).toThrow("gms2.android.jdkPath, gms2.android.ndkPath");
+  });
+
+  it("does not need the NDK for VM builds", () => {
+    expect(() => {
+      checkAndroidPaths({ sdkPath: "sdk", jdkPath: "jdk" }, "VM");
+    }).not.toThrow();
+    expect(() => {
+      checkAndroidPaths({ sdkPath: "sdk", jdkPath: "jdk" }, "YYC");
+    }).toThrow("gms2.android.ndkPath");
   });
 });
 
@@ -156,6 +165,22 @@ describe("javaCompatibilityProblem", () => {
     [26, "9.1", "up to Java 25"],
   ])("rejects Java %i with Gradle %s", (java, gradle, upTo) => {
     expect(javaCompatibilityProblem(java, { gradle })).toContain(upTo);
+  });
+
+  it("asks to upgrade Gradle when it is older than every supported one", () => {
+    const problem = javaCompatibilityProblem(17, { gradle: "7.2" });
+    expect(problem).toContain("Raise the Gradle version");
+    expect(problem).toContain("at least 7.3");
+    expect(problem).not.toContain("Infinity");
+  });
+
+  it("only suggests a JDK 17 minimum with Android Gradle Plugin 8", () => {
+    expect(
+      javaCompatibilityProblem(25, { gradle: "8.9", plugin: "8.7.0" }),
+    ).toContain("between 17 and 22");
+    expect(
+      javaCompatibilityProblem(25, { gradle: "8.9", plugin: "7.4.0" }),
+    ).toContain("a JDK up to Java 22");
   });
 
   it("rejects Java older than Gradle 9 needs", () => {

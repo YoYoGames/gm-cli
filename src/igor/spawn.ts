@@ -83,12 +83,14 @@ export function spawnIgor(
     label,
     onSignal,
     verbose,
+    stopWaitingForStdioAfterExit,
   }: {
     igorPath: string;
     args: string[];
     label: string;
     onSignal?: () => void;
     verbose?: boolean;
+    stopWaitingForStdioAfterExit?: boolean;
   },
 ): Promise<void> {
   return spawnProcess(ctx, log, {
@@ -96,6 +98,7 @@ export function spawnIgor(
     args,
     onSignal,
     verbose,
+    stopWaitingForStdioAfterExit,
     errorLabel: label,
     parseStderr: (stderr) => {
       const errors = parseIgorErrors(stderr) ?? [];

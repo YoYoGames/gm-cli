@@ -93,6 +93,7 @@ export async function useGms2(
       options.projectPath,
       options.config,
       ctx.makeTaskLogger("Checking Android setup", { noCollapse: true }),
+      runtime,
     );
   }
 
@@ -129,7 +130,11 @@ export async function useGms2(
     options.target === "android" &&
     toolchainOptions.android.sdkPath
   ) {
-    const name = await findAndroidDevice(ctx, toolchainOptions.android.sdkPath);
+    const name = await findAndroidDevice(
+      ctx,
+      toolchainOptions.android.sdkPath,
+      ctx.makeTaskLogger("Finding Android device", { noCollapse: true }),
+    );
     device = {
       file: await writeAndroidDevicesFile(ctx, cache, name),
       name,
@@ -182,6 +187,8 @@ export async function useGms2(
     await spawnIgor(ctx, actionLog, {
       igorPath,
       verbose: options.verbose,
+      // adb leaves a server running that holds Igor's pipes open
+      stopWaitingForStdioAfterExit: options.target === "android",
       args: constructIgorBuildArgs(
         ctx,
         {

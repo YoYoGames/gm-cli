@@ -78,7 +78,9 @@ describe("spawnProcess", () => {
     vi.useFakeTimers();
     try {
       let settled = false;
-      const { promise } = run((child) => child.emit("exit", 0, null));
+      const { promise } = run((child) => child.emit("exit", 0, null), {
+        stopWaitingForStdioAfterExit: true,
+      });
       void promise.then(() => (settled = true));
       await vi.advanceTimersByTimeAsync(100);
       expect(settled).toBe(false);
@@ -89,10 +91,25 @@ describe("spawnProcess", () => {
     }
   });
 
+  it("keeps waiting for stdio by default", async () => {
+    vi.useFakeTimers();
+    try {
+      let settled = false;
+      const { promise } = run((child) => child.emit("exit", 0, null));
+      void promise.then(() => (settled = true));
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(settled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reports the exit code when the stdio never closes", async () => {
     vi.useFakeTimers();
     try {
-      const { promise } = run((child) => child.emit("exit", 2, null));
+      const { promise } = run((child) => child.emit("exit", 2, null), {
+        stopWaitingForStdioAfterExit: true,
+      });
       const assertion = expect(promise).rejects.toThrow(
         "Tool exited with code 2",
       );

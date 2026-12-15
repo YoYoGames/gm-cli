@@ -17,6 +17,7 @@
 import type { Cache } from "~/cache";
 import type { Context } from "~/context";
 import { KnownError } from "~/error";
+import type { Log } from "~/log";
 
 /**
  * Parses the output of `adb devices`, returning the serials of the devices that
@@ -56,12 +57,13 @@ function runAdbDevices(ctx: Context, adbPath: string): Promise<string> {
 
 /**
  * Picks the Android device to run on: the only connected device, or the first
- * one if there are several. Igor can't pick one itself when run headless, it
+ * one if there are several (saying which, so it's clear where the game goes). Igor can't pick one itself when run headless, it
  * ends up calling `adb -s ""` and fails without saying why.
  */
 export async function findAndroidDevice(
   ctx: Context,
   sdkPath: string,
+  log?: Log,
 ): Promise<string> {
   const adbPath = ctx.path.join(
     sdkPath,
@@ -76,10 +78,16 @@ export async function findAndroidDevice(
       `Could not run adb at "${adbPath}". Check gms2.android.sdkPath in gm-options.json.`,
     );
   }
-  const [device] = parseAdbDevices(output);
+  const devices = parseAdbDevices(output);
+  const [device] = devices;
   if (device === undefined) {
     throw new KnownError(
       "No Android device found. Connect a device (or start an emulator) and check that `adb devices` lists it as 'device'.",
+    );
+  }
+  if (devices.length > 1) {
+    log?.message(
+      `${String(devices.length)} Android devices connected, using ${device}`,
     );
   }
   return device;
