@@ -330,13 +330,11 @@ export async function getLicense(
   log: Log,
 ): Promise<ResolvedLicense> {
   if (flags.license !== undefined) {
-    log.message(`Using --license="${flags.license}"`);
     return { file: flags.license, source: "flag" };
   }
 
   const envLicense = ctx.env.GAMEMAKER_CLI_LICENSE;
   if (envLicense !== undefined) {
-    log.message(`Using GAMEMAKER_CLI_LICENSE="${envLicense}"`);
     return { file: envLicense, source: "env" };
   }
 
@@ -359,7 +357,6 @@ export async function getLicense(
       (await exists(ctx, projectLicenseFile)) &&
       !isGuestLicense(await ctx.fs.readFile(projectLicenseFile, "utf-8"))
     ) {
-      log.message(`Using license ${projectLicenseFile}`);
       return { file: projectLicenseFile, source: "project-cache" };
     }
   }
