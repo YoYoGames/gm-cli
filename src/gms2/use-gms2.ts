@@ -22,6 +22,8 @@ import { stopProcesses } from "~/kill-process";
 import { getProjectName, type ProjectPath } from "~/project";
 import type { Target } from "~/target";
 import type { Gms2VersionPartial } from "~/toolchain";
+import { addIgorHint, checkAndroidSetup } from "./android-checks";
+import { findAndroidDevice, writeAndroidDevicesFile } from "./android-device";
 import { findRuntimeIgor, installRuntimeIfNeeded } from "./install-runtime";
 import {
   defaultGms2ToolchainOptions,
@@ -84,6 +86,17 @@ export async function useGms2(
     );
   }
 
+  if (options.target === "android") {
+    await checkAndroidSetup(
+      ctx,
+      toolchainOptions.android,
+      options.projectPath,
+      options.config,
+      ctx.makeTaskLogger("Checking Android setup", { noCollapse: true }),
+      runtime,
+    );
+  }
+
   const runtimeLog = ctx.makeTaskLogger("Installing runtime");
   const runtimeLocation = await installRuntimeIfNeeded(ctx, runtimeLog, {
     licenseFile: options.licenseFile,
@@ -110,6 +123,23 @@ export async function useGms2(
     toolchainOptions,
     options.licenseFile,
   );
+
+  let device: { file: string; name: string } | undefined;
+  if (
+    command.type === "run" &&
+    options.target === "android" &&
+    toolchainOptions.android.sdkPath
+  ) {
+    const name = await findAndroidDevice(
+      ctx,
+      toolchainOptions.android.sdkPath,
+      ctx.makeTaskLogger("Finding Android device", { noCollapse: true }),
+    );
+    device = {
+      file: await writeAndroidDevicesFile(ctx, cache, name),
+      name,
+    };
+  }
 
   let label: string;
   let igorAction: string;
@@ -157,6 +187,8 @@ export async function useGms2(
     await spawnIgor(ctx, actionLog, {
       igorPath,
       verbose: options.verbose,
+      // adb leaves a server running that holds Igor's pipes open
+      stopWaitingForStdioAfterExit: options.target === "android",
       args: constructIgorBuildArgs(
         ctx,
         {
@@ -170,6 +202,7 @@ export async function useGms2(
           verbose: options.verbose,
           runtime,
           userDir,
+          device,
           config: options.config,
         },
         igorAction,
@@ -182,7 +215,7 @@ export async function useGms2(
     });
   } catch (e) {
     actionLog.error("Failed");
-    throw new KnownError(e);
+    throw new KnownError(e instanceof Error ? addIgorHint(e.message) : e);
   }
 
   actionLog.success(successMessage);
@@ -384,6 +417,8 @@ export interface CommonIgorBuildArgs {
   verbose: boolean;
   runtime: "YYC" | "VM";
   userDir?: string;
+  /** Device to run on, as a devices.json file and the name of an entry in it */
+  device?: { file: string; name: string };
   config?: string;
 }
 
@@ -425,6 +460,9 @@ export function constructIgorBuildArgs(
     `/ffe=${encodeFeatureFlags(ASSET_COMPILER_FEATURE_FLAGS)}`,
     "-jsonErrors",
     ...(commonArgs.userDir ? ["-uf", commonArgs.userDir] : []),
+    ...(commonArgs.device
+      ? ["-df", commonArgs.device.file, "-d", commonArgs.device.name]
+      : []),
     ...(commonArgs.config ? ["-config", commonArgs.config] : []),
     ...extraArgs,
     "--",

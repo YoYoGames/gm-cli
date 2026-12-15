@@ -15,7 +15,7 @@
  */
 
 import { EventEmitter } from "node:events";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { KnownError } from "./error";
 import type { Log } from "./log";
 import { spawnProcess } from "./spawn";
@@ -23,8 +23,8 @@ import { fakeContext } from "./test-utils";
 
 function fakeChild() {
   const child = Object.assign(new EventEmitter(), {
-    stdout: new EventEmitter(),
-    stderr: new EventEmitter(),
+    stdout: Object.assign(new EventEmitter(), { destroy: () => undefined }),
+    stderr: Object.assign(new EventEmitter(), { destroy: () => undefined }),
   });
   const ctx = fakeContext({
     process: Object.assign(new EventEmitter(), {
@@ -67,6 +67,57 @@ describe("spawnProcess", () => {
     const { promise } = run((child) => child.emit("close", 3, null));
     await expect(promise).rejects.toThrow(KnownError);
     await expect(promise).rejects.toThrow("Tool exited with code 3");
+  });
+
+  it("shows Windows' unsigned -1 exit code as -1", async () => {
+    const { promise } = run((child) => child.emit("close", 4294967295, null));
+    await expect(promise).rejects.toThrow("Tool exited with code -1");
+  });
+
+  it("stops waiting for stdio that a background process keeps open", async () => {
+    vi.useFakeTimers();
+    try {
+      let settled = false;
+      const { promise } = run((child) => child.emit("exit", 0, null), {
+        stopWaitingForStdioAfterExit: true,
+      });
+      void promise.then(() => (settled = true));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(settled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps waiting for stdio by default", async () => {
+    vi.useFakeTimers();
+    try {
+      let settled = false;
+      const { promise } = run((child) => child.emit("exit", 0, null));
+      void promise.then(() => (settled = true));
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(settled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reports the exit code when the stdio never closes", async () => {
+    vi.useFakeTimers();
+    try {
+      const { promise } = run((child) => child.emit("exit", 2, null), {
+        stopWaitingForStdioAfterExit: true,
+      });
+      const assertion = expect(promise).rejects.toThrow(
+        "Tool exited with code 2",
+      );
+      await vi.advanceTimersByTimeAsync(1000);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("logs each non-empty stdout line", async () => {
